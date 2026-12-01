@@ -2,7 +2,7 @@
 /* AIチャットルーム PWA service worker.
    App shell is precached; AI API calls are never cached.
    When shipping an update, bump CACHE_VERSION. */
-const CACHE_VERSION = "v1";
+const CACHE_VERSION = "v2";
 const CACHE_NAME = "ai-chat-room-" + CACHE_VERSION;
 const APP_SHELL = [
   "./",
