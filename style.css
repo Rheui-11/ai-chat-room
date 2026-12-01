@@ -2,8 +2,8 @@
 :root {
   --sat: env(safe-area-inset-top, 0px);
   --sab: env(safe-area-inset-bottom, 0px);
-  --user-bubble: #3a3f44;
-  --ai-bubble: #dceefb;
+  --user-bubble: rgba(58, 63, 68, 0.80);
+  --ai-bubble: rgba(220, 238, 251, 0.82);
   --accent: #5b9bd5;
   --text: #222;
 }
@@ -62,6 +62,8 @@ html, body {
   overflow-y: auto; padding: 10px 12px 4px;
   display: flex; flex-direction: column; gap: 8px;
   -webkit-overflow-scrolling: touch;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 26px, #000 calc(100% - 26px), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 26px, #000 calc(100% - 26px), transparent 100%);
 }
 .msg-row { display: flex; }
 .msg-row.user { justify-content: flex-end; }
@@ -93,18 +95,18 @@ html, body {
 #inputBar {
   display: flex; align-items: flex-end; gap: 8px;
   padding: 8px 10px calc(var(--sab) + 8px);
-  background: rgba(255,255,255,0.82);
+  background: transparent;
 }
 #input {
   flex: 1; resize: none; max-height: 110px;
   border: 1px solid rgba(0,0,0,0.15); border-radius: 20px;
   padding: 10px 14px; font-size: 16px; font-family: inherit;
-  background: rgba(255,255,255,0.9); outline: none;
+  background: rgba(255,255,255,0.72); outline: none;
 }
 #sendBtn {
   width: 42px; height: 42px; border-radius: 50%; flex: none;
   border: 1px solid rgba(0,0,0,0.12);
-  background: rgba(255,255,255,0.75); color: #333;
+  background: rgba(255,255,255,0.60); color: #333;
   display: flex; align-items: center; justify-content: center; cursor: pointer;
 }
 #sendBtn:disabled { opacity: 0.4; }

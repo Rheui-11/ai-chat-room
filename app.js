@@ -222,6 +222,16 @@ function setStatus(text) {
   else { statusEl.textContent = ""; statusEl.hidden = true; }
 }
 function scrollToBottom() { requestAnimationFrame(() => { messagesEl.scrollTop = messagesEl.scrollHeight; }); }
+/* Anchor the view at the top of a message row (used for AI replies, so the
+   reader starts at the beginning of the reply instead of being dropped at
+   the very bottom and having to scroll back up). */
+function scrollToRowTop(row) {
+  requestAnimationFrame(() => {
+    if (!row || !row.isConnected) return;
+    const delta = row.getBoundingClientRect().top - messagesEl.getBoundingClientRect().top;
+    messagesEl.scrollTop += delta - 10;
+  });
+}
 
 /* ================= Stage rendering ================= */
 function applyCharTransform(img) {
@@ -239,7 +249,6 @@ function renderStage() {
   const charImg = $("charImg");
   if (ch) { charImg.src = imageUrl(ch); applyCharTransform(ch); }
   else { $("charWrap").hidden = true; charImg.removeAttribute("src"); }
-  $("charNameLabel").textContent = settings.characterName || "";
 }
 function fadeChar() {
   const wrap = $("charWrap");
@@ -304,7 +313,8 @@ function stopStreaming() {
 }
 /* Typewriter reveal of an assistant bubble; tapping the bubble shows all. */
 function streamInto(bubble, fullText) {
-  if (!settings.pseudoStreaming) { bubble.innerHTML = renderMarkdown(fullText); scrollToBottom(); return; }
+  const anchor = () => scrollToRowTop(bubble.closest(".msg-row"));
+  if (!settings.pseudoStreaming) { bubble.innerHTML = renderMarkdown(fullText); anchor(); return; }
   bubble.classList.add("streaming");
   bubble.dataset.fullText = fullText;
   let shown = 0;
@@ -313,12 +323,12 @@ function streamInto(bubble, fullText) {
   streamTimer = setInterval(() => {
     shown = Math.min(fullText.length, shown + step);
     bubble.textContent = fullText.slice(0, shown);
-    scrollToBottom();
+    anchor();
     if (shown >= fullText.length) {
       clearInterval(streamTimer); streamTimer = null;
       bubble.classList.remove("streaming");
       bubble.innerHTML = renderMarkdown(fullText);
-      scrollToBottom();
+      anchor();
     }
   }, 16);
   bubble.addEventListener("pointerdown", function tap() {
@@ -326,7 +336,7 @@ function streamInto(bubble, fullText) {
     clearInterval(streamTimer); streamTimer = null;
     bubble.classList.remove("streaming");
     bubble.innerHTML = renderMarkdown(fullText);
-    scrollToBottom();
+    anchor();
   });
 }
 
@@ -1011,12 +1021,6 @@ $("inputBar").addEventListener("submit", e => {
 inputEl.addEventListener("input", () => {
   inputEl.style.height = "auto";
   inputEl.style.height = Math.min(110, inputEl.scrollHeight) + "px";
-});
-inputEl.addEventListener("keydown", e => {
-  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
-    e.preventDefault();
-    $("inputBar").requestSubmit();
-  }
 });
 
 /* ================= Init ================= */
