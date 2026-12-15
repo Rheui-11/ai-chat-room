@@ -5,7 +5,7 @@
    starts offline after the first online load. Model data itself lives
    in IndexedDB on the device and is never fetched or sent anywhere.
    When shipping an update, bump CACHE_VERSION. */
-const CACHE_VERSION = "v4";
+const CACHE_VERSION = "v4.1";
 const CACHE_NAME = "ai-chat-room-" + CACHE_VERSION;
 const ENGINE_CACHE = "ai-chat-room-engine-v1";
 const APP_SHELL = [

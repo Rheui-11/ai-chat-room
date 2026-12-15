@@ -231,14 +231,6 @@ hr { border: none; border-top: 1px solid #eee; margin: 18px 0; }
 /* ---- v4: Live2D / drawer bottom bar / status-bar shade ---- */
 #live2dHost { position: absolute; inset: 0; overflow: hidden; }
 #live2dHost canvas { display: block; width: 100%; height: 100%; }
-/* Thin shade so the white status-bar text stays readable over bright
-   wallpapers; the wallpaper itself now runs to the very top edge. */
-#topShade {
-  position: absolute; top: 0; left: 0; right: 0;
-  height: calc(var(--sat) + 54px);
-  background: linear-gradient(to bottom, rgba(0,0,0,0.30), rgba(0,0,0,0));
-  pointer-events: none; z-index: 3;
-}
 #drawer { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 0; }
 .drawer-icons { margin-top: 0; }
 #historyList { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; min-height: 0; }
@@ -256,3 +248,11 @@ hr { border: none; border-top: 1px solid #eee; margin: 18px 0; }
 .drawer-bottom-btn:active { background: #f0f4f8; }
 .row-btns { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .version-note { margin-top: 26px; text-align: center; }
+
+/* ---- v4.1: full-height fix + zoom lock ----
+   With a translucent status bar, iOS reports a viewport shorter than the
+   screen by the status-bar height, leaving a white band at the bottom.
+   In standalone mode the app height is set from screen.height in JS. */
+html.standalone #app { height: var(--app-h, calc(100dvh + var(--sat))); }
+html, body { touch-action: manipulation; }
+#adjustStage { touch-action: none; }

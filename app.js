@@ -1,7 +1,38 @@
 "use strict";
-/* AIチャットルーム PWA v4 — vanilla JS, IndexedDB storage, direct API calls.
+/* AIチャットルーム PWA v4.1 — vanilla JS, IndexedDB storage, direct API calls.
    Live2D mode loads its engine from CDN; the model itself is imported by
    the user from a ZIP and stored only in IndexedDB on this device. */
+
+/* Standalone height fix: with black-translucent, iOS shrinks the layout
+   viewport by the status-bar height and a white band appears at the
+   bottom. Pin the app height to the physical screen height instead. */
+(function fixStandaloneHeight() {
+  const standalone = window.navigator.standalone === true ||
+    (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches);
+  if (!standalone) return;
+  document.documentElement.classList.add("standalone");
+  const apply = () => {
+    const vv = window.visualViewport;
+    let h;
+    if (vv && vv.height < window.innerHeight - 80) {
+      h = vv.height; // keyboard open: fit above it (it covers the band)
+    } else {
+      const longEdge = Math.max(window.screen.width, window.screen.height);
+      const shortEdge = Math.min(window.screen.width, window.screen.height);
+      const portrait = window.innerHeight >= window.innerWidth;
+      h = Math.max(window.innerHeight, portrait ? longEdge : shortEdge);
+    }
+    document.documentElement.style.setProperty("--app-h", Math.round(h) + "px");
+  };
+  apply();
+  window.addEventListener("resize", apply);
+  window.addEventListener("orientationchange", () => setTimeout(apply, 100));
+  if (window.visualViewport) window.visualViewport.addEventListener("resize", apply);
+})();
+/* Page zoom lock (the 2D adjust pinch uses pointer events and keeps
+   working; this only stops Safari's own pinch/double-tap zoom). */
+document.addEventListener("gesturestart", e => e.preventDefault());
+document.addEventListener("gesturechange", e => e.preventDefault());
 
 /* ================= IndexedDB ================= */
 const DB_NAME = "ai-chat-room-pwa";
