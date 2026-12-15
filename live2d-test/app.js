@@ -1,11 +1,11 @@
 "use strict";
-/* Live2D取り込み試作 v1
+/* Live2D取り込み試作 v2
    目的は1つだけ: iPhoneでZIPを取り込み、展開・テクスチャ縮小・
    IndexedDB保存・再起動後のLive2D表示が成立するかを実証すること。
    チャット機能は持たない。現行PWAとは別のDB名・別の場所で動く。
    モデルデータは端末内IndexedDBだけに保存し、どこにも送信しない。 */
 
-const PROTOTYPE_VERSION = "v1";
+const PROTOTYPE_VERSION = "v2";
 const DB_NAME = "ai-chat-room-live2d-prototype";
 const DB_VERSION = 1;
 const STORE = "files";
@@ -36,11 +36,15 @@ const CDN_SCRIPTS = [
   "https://cdn.jsdelivr.net/npm/pixi.js@6.5.10/dist/browser/pixi.min.js",
   "https://cdn.jsdelivr.net/npm/pixi-live2d-display@0.4.0/dist/cubism4.min.js",
 ];
-/* 小物は全てオフ固定(スペース版の実測値。王冠・羽は1で非表示、他は0)。 */
+/* 小物は全てオフ固定(スペース版の実測値。王冠・羽は1で非表示、他は0)。
+   表情スイッチも通常顔へ固定する(顔黒Param32などが初期値で残らないように)。 */
 const ACCESSORY_FORCED = [
   ["Param40", 1], ["Param41", 1], ["Param53", 0], ["Param51", 0],
   ["ShouBing", 0], ["JiaJu", 0], ["ParamHairFront6", 0],
   ["ParamHairFront7", 0], ["Param35", 0], ["WaiZui", 0],
+  ["Param31", 0], ["Param32", 0], ["Param33", 0], ["Param34", 0],
+  ["Param36", 0], ["Param37", 0], ["Param42", 0], ["Param44", 0],
+  ["Param50", 0], ["Param52", 0], ["JingYa", 0],
 ];
 
 /* ================= ログ・表示 ================= */
@@ -260,6 +264,57 @@ function pngSize(bytes) {
   return { width: view.getUint32(16), height: view.getUint32(20) };
 }
 
+/* 縮小結果の色チェック。小さくサンプリングして、不透明部分の平均色を見る。
+   v1ではiPhone実機でテクスチャが真っ黒に潰れて保存された(保存サイズも
+   異常に小さかった)ため、黒潰れを検出したら別の縮小方法へ切り替える。
+   texture_01/02はほぼ透明でサンプルが取れないので判定対象外。 */
+function sampleAverageColor(canvas) {
+  const sample = document.createElement("canvas");
+  sample.width = 96;
+  sample.height = 96;
+  const ctx = sample.getContext("2d", { willReadFrequently: true });
+  ctx.drawImage(canvas, 0, 0, 96, 96);
+  const data = ctx.getImageData(0, 0, 96, 96).data;
+  let count = 0;
+  let r = 0, g = 0, b = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 3] > 200) {
+      count++;
+      r += data[i]; g += data[i + 1]; b += data[i + 2];
+    }
+  }
+  sample.width = 0;
+  sample.height = 0;
+  if (!count) return { count: 0, avg: [0, 0, 0], black: false };
+  const avg = [Math.round(r / count), Math.round(g / count), Math.round(b / count)];
+  return { count, avg, black: count >= 50 && avg[0] + avg[1] + avg[2] < 30 };
+}
+
+async function drawToCanvas(source, targetW, targetH) {
+  const canvas = document.createElement("canvas");
+  canvas.width = targetW;
+  canvas.height = targetH;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Canvasが使えません");
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(source, 0, 0, targetW, targetH);
+  return canvas;
+}
+
+function canvasToPng(canvas, name) {
+  return new Promise((resolve, reject) => {
+    canvas.toBlob(
+      (b) => (b ? resolve(b) : reject(new Error(`${name} の縮小に失敗しました`))),
+      "image/png",
+    );
+  });
+}
+
+/* 縮小方法を順に試し、色が残っている最初の結果を採用する。
+   1) img要素でデコード(現行PWAの画像取り込みで実績のある経路)
+   2) createImageBitmap(原寸デコード)
+   3) createImageBitmap(resize指定。v1で黒潰れした疑いのある経路) */
 async function shrinkTexture(name, bytes, maxEdge) {
   const { width, height } = pngSize(bytes);
   const blob = new Blob([bytes], { type: "image/png" });
@@ -270,42 +325,64 @@ async function shrinkTexture(name, bytes, maxEdge) {
   const scale = maxEdge / longEdge;
   const targetW = Math.round(width * scale);
   const targetH = Math.round(height * scale);
-  let bitmap = null;
-  // まず縮小しながらのデコードを試す(8192pxをそのまま展開するメモリを避ける)。
-  try {
-    bitmap = await createImageBitmap(blob, {
-      resizeWidth: targetW,
-      resizeHeight: targetH,
-      resizeQuality: "high",
-    });
-  } catch {
-    bitmap = null;
+
+  const methods = [
+    ["img", async () => {
+      const url = URL.createObjectURL(blob);
+      try {
+        const img = new Image();
+        await new Promise((resolve, reject) => {
+          img.onload = resolve;
+          img.onerror = () => reject(new Error("画像デコード失敗"));
+          img.src = url;
+        });
+        if (img.decode) { try { await img.decode(); } catch { /* onload済みなら続行 */ } }
+        return { source: img, close: () => URL.revokeObjectURL(url) };
+      } catch (e) {
+        URL.revokeObjectURL(url);
+        throw e;
+      }
+    }],
+    ["bitmap", async () => {
+      const bmp = await createImageBitmap(blob);
+      return { source: bmp, close: () => bmp.close && bmp.close() };
+    }],
+    ["bitmap-resize", async () => {
+      const bmp = await createImageBitmap(blob, {
+        resizeWidth: targetW,
+        resizeHeight: targetH,
+        resizeQuality: "high",
+      });
+      return { source: bmp, close: () => bmp.close && bmp.close() };
+    }],
+  ];
+
+  const failures = [];
+  for (const [methodName, decode] of methods) {
+    let decoded = null;
+    let canvas = null;
+    try {
+      decoded = await decode();
+      canvas = await drawToCanvas(decoded.source, targetW, targetH);
+      const check = sampleAverageColor(canvas);
+      if (check.black) {
+        failures.push(`${methodName}: 黒潰れ検出(平均RGB ${check.avg.join(",")})`);
+        continue;
+      }
+      const out = await canvasToPng(canvas, name);
+      return {
+        blob: out, width: targetW, height: targetH, shrunk: true,
+        fromW: width, fromH: height, method: methodName, avg: check.avg,
+        sampleCount: check.count,
+      };
+    } catch (e) {
+      failures.push(`${methodName}: ${e.message}`);
+    } finally {
+      if (canvas) { canvas.width = 0; canvas.height = 0; }
+      if (decoded) decoded.close();
+    }
   }
-  if (!bitmap) {
-    bitmap = await createImageBitmap(blob);
-  }
-  // resize指定が無視されて原寸で返った場合も、そのままCanvasで縮小する
-  // (8192pxを二度デコードしない)。
-  try {
-    const canvas = document.createElement("canvas");
-    canvas.width = targetW;
-    canvas.height = targetH;
-    const ctx = canvas.getContext("2d");
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = "high";
-    ctx.drawImage(bitmap, 0, 0, targetW, targetH);
-    const out = await new Promise((resolve, reject) => {
-      canvas.toBlob(
-        (b) => (b ? resolve(b) : reject(new Error(`${name} の縮小に失敗しました`))),
-        "image/png",
-      );
-    });
-    canvas.width = 0;
-    canvas.height = 0;
-    return { blob: out, width: targetW, height: targetH, shrunk: true, fromW: width, fromH: height };
-  } finally {
-    if (bitmap && bitmap.close) bitmap.close();
-  }
+  throw new Error(`${name} の縮小で色が残りませんでした(${failures.join(" / ")})`);
 }
 
 /* ================= 取り込み ================= */
@@ -325,7 +402,7 @@ async function importZip(file) {
       blob = r.blob;
       log(
         r.shrunk
-          ? `縮小: ${name} ${r.fromW}x${r.fromH} → ${r.width}x${r.height} / ${fmtBytes(bytes.length)} → ${fmtBytes(blob.size)} / ${fmtMs(performance.now() - t0)}`
+          ? `縮小: ${name} ${r.fromW}x${r.fromH} → ${r.width}x${r.height} / ${fmtBytes(bytes.length)} → ${fmtBytes(blob.size)} / 方式=${r.method} 平均RGB=${r.avg ? r.avg.join(",") : "-"} / ${fmtMs(performance.now() - t0)}`
           : `そのまま: ${name} ${r.width}x${r.height} / ${fmtBytes(blob.size)}`,
       );
     } else {

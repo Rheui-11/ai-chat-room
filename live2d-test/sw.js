@@ -4,7 +4,7 @@
    キャッシュして、2回目以降オフラインで開けるか試せるようにする。
    モデルデータはIndexedDB側にあり、ここでは扱わない。
    更新時は CACHE_VERSION を上げること。 */
-const CACHE_VERSION = "proto-v1";
+const CACHE_VERSION = "proto-v2";
 const CACHE_NAME = "live2d-test-" + CACHE_VERSION;
 const APP_SHELL = [
   "./",
