@@ -1,11 +1,13 @@
 "use strict";
-/* AIチャットルーム PWA v4.1 — vanilla JS, IndexedDB storage, direct API calls.
+/* AIチャットルーム PWA v4.2 — vanilla JS, IndexedDB storage, direct API calls.
    Live2D mode loads its engine from CDN; the model itself is imported by
    the user from a ZIP and stored only in IndexedDB on this device. */
 
-/* Standalone height fix: with black-translucent, iOS shrinks the layout
-   viewport by the status-bar height and a white band appears at the
-   bottom. Pin the app height to the physical screen height instead. */
+/* Standalone height fix: with black-translucent, iOS sizes the layout
+   viewport one status bar short (100% / 100dvh stay short, only 100vh
+   fills the screen), leaving a white band at the bottom. The CSS uses
+   100vh under html.standalone; JS only marks standalone and, while the
+   keyboard is open, pins the app above it via visualViewport. */
 (function fixStandaloneHeight() {
   const standalone = window.navigator.standalone === true ||
     (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches);
@@ -13,20 +15,14 @@
   document.documentElement.classList.add("standalone");
   const apply = () => {
     const vv = window.visualViewport;
-    let h;
     if (vv && vv.height < window.innerHeight - 80) {
-      h = vv.height; // keyboard open: fit above it (it covers the band)
+      document.documentElement.style.setProperty("--app-h", Math.round(vv.height) + "px");
     } else {
-      const longEdge = Math.max(window.screen.width, window.screen.height);
-      const shortEdge = Math.min(window.screen.width, window.screen.height);
-      const portrait = window.innerHeight >= window.innerWidth;
-      h = Math.max(window.innerHeight, portrait ? longEdge : shortEdge);
+      document.documentElement.style.removeProperty("--app-h");
     }
-    document.documentElement.style.setProperty("--app-h", Math.round(h) + "px");
   };
   apply();
   window.addEventListener("resize", apply);
-  window.addEventListener("orientationchange", () => setTimeout(apply, 100));
   if (window.visualViewport) window.visualViewport.addEventListener("resize", apply);
 })();
 /* Page zoom lock (the 2D adjust pinch uses pointer events and keeps
