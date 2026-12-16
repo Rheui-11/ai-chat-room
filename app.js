@@ -1,29 +1,25 @@
 "use strict";
-/* AIチャットルーム PWA v4.2 — vanilla JS, IndexedDB storage, direct API calls.
+/* AIチャットルーム PWA v4.3 — vanilla JS, IndexedDB storage, direct API calls.
    Live2D mode loads its engine from CDN; the model itself is imported by
    the user from a ZIP and stored only in IndexedDB on this device. */
 
-/* Standalone height fix: with black-translucent, iOS sizes the layout
-   viewport one status bar short (100% / 100dvh stay short, only 100vh
-   fills the screen), leaving a white band at the bottom. The CSS uses
-   100vh under html.standalone; JS only marks standalone and, while the
-   keyboard is open, pins the app above it via visualViewport. */
-(function fixStandaloneHeight() {
+/* Standalone marking only. The app height is fixed at 100vh in CSS
+   (100dvh / 100% run one status bar short under black-translucent,
+   leaving a white band). No keyboard following: #app is in normal
+   flow, so iOS pans the whole screen up and the input rides above
+   the keyboard + accessory bar. After the keyboard closes, reset
+   any leftover page offset once. */
+(function markStandalone() {
   const standalone = window.navigator.standalone === true ||
     (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches);
-  if (!standalone) return;
-  document.documentElement.classList.add("standalone");
-  const apply = () => {
-    const vv = window.visualViewport;
-    if (vv && vv.height < window.innerHeight - 80) {
-      document.documentElement.style.setProperty("--app-h", Math.round(vv.height) + "px");
-    } else {
-      document.documentElement.style.removeProperty("--app-h");
-    }
-  };
-  apply();
-  window.addEventListener("resize", apply);
-  if (window.visualViewport) window.visualViewport.addEventListener("resize", apply);
+  if (standalone) document.documentElement.classList.add("standalone");
+  document.addEventListener("focusout", () => {
+    setTimeout(() => {
+      const el = document.activeElement;
+      const typing = el && (el.tagName === "TEXTAREA" || el.tagName === "INPUT");
+      if (!typing && (window.scrollY !== 0 || window.scrollX !== 0)) window.scrollTo(0, 0);
+    }, 60);
+  });
 })();
 /* Page zoom lock (the 2D adjust pinch uses pointer events and keeps
    working; this only stops Safari's own pinch/double-tap zoom). */

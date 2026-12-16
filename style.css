@@ -17,7 +17,7 @@ html, body {
   height: 100%;
   overscroll-behavior: none;
 }
-#app { position: fixed; inset: 0; height: 100dvh; overflow: hidden; background: #fff; }
+#app { position: relative; height: 100dvh; overflow: hidden; background: #fff; }
 
 /* ---- stage ---- */
 #stage { position: absolute; inset: 0; background: #ffffff; overflow: hidden; }
@@ -249,13 +249,13 @@ hr { border: none; border-top: 1px solid #eee; margin: 18px 0; }
 .row-btns { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .version-note { margin-top: 26px; text-align: center; }
 
-/* ---- v4.2: full-height fix + zoom lock ----
+/* ---- v4.3: full-height, no keyboard following + zoom lock ----
    With a translucent status bar, iOS reports a viewport shorter than the
    screen by the status-bar height, leaving a white band at the bottom.
    In standalone mode the app height is set from screen.height in JS. */
 html.standalone, html.standalone body { height: 100vh; }
-html.standalone #app { height: var(--app-h, 100vh); }
-/* Menu button sits a little lower so the status-bar tint does not cover it. */
-#topbar { padding-top: calc(var(--sat) + 22px); }
+html.standalone #app { height: 100vh; }
+/* Menu button sits below the status-bar scrim so they never overlap. */
+#topbar { padding-top: calc(var(--sat) + 36px); }
 html, body { touch-action: manipulation; }
 #adjustStage { touch-action: none; }
